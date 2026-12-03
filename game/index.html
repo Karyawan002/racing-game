@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Karyawan Racing — Best Racing Game</title>
+<style>
+  body { margin:0; background:#111; color:#fff; font-family:Arial, sans-serif; text-align:center; }
+  #hud { display:flex; justify-content:center; gap:24px; padding:12px; font-size:18px; background:#222; }
+  #hud b { color:#ffd700; }
+  canvas { background:#2e7d32; display:block; margin:12px auto; border:4px solid #fff; border-radius:8px; }
+  #msg { font-size:20px; margin:8px; min-height:28px; }
+  button { padding:10px 18px; font-size:16px; cursor:pointer; background:#ffd700; border:none; border-radius:6px; }
+  p { color:#ccc; max-width:720px; margin:8px auto; }
+</style>
+</head>
+<body>
+<h1>KARYAWAN RACING</h1>
+<div id="hud">
+  <span>Lap: <b id="lap">1 / 3</b></span>
+  <span>Speed: <b id="speed">0</b> km/h</span>
+  <span>Time: <b id="time">0.0s</b></span>
+  <span>Best Lap: <b id="best">-</b></span>
+</div>
+<canvas id="game" width="800" height="500"></canvas>
+<div id="msg">Use Arrow Keys / WASD to drive. Cross the checkered finish line to complete a lap. Finish 3 laps!</div>
+<button onclick="resetGame()">Restart Race</button>
+<p>Controls: Up/W accelerate, Down/S brake/reverse, Left/Right steer. Stay on the grey track — grass slows you down. Finish line is the black-and-white checkered line at the bottom.</p>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let car = { x: 400, y: 440, angle: -Math.PI/2, speed: 0 };
+let keys = {};
+let lap = 1, lapStart = Date.now(), bestLap = null, raceStart = Date.now(), finished = false;
+let crossed = false;
+window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase())) e.preventDefault(); });
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+function onTrack(x, y) {
+  // Track is a rounded rectangle ring: outer 40-760 x 40-460, inner 200-600 x 150-350
+  const inOuter = x>40 && x<760 && y>40 && y<460;
+  const inInner = x>200 && x<600 && y>150 && y<350;
+  return inOuter && !inInner;
+}
+function drawTrack() {
+  ctx.fillStyle = '#2e7d32'; ctx.fillRect(0,0,800,500);
+  // outer grass decoration
+  ctx.fillStyle = '#388e3c';
+  for (let i=0;i<20;i++){ ctx.beginPath(); ctx.arc(60+i*35, 25, 6, 0, Math.PI*2); ctx.fill(); }
+  // track
+  ctx.fillStyle = '#555'; ctx.fillRect(40,40,720,420);
+  ctx.fillStyle = '#2e7d32'; ctx.fillRect(200,150,400,200);
+  // centre line
+  ctx.strokeStyle = '#fff'; ctx.setLineDash([12,12]); ctx.lineWidth = 3;
+  ctx.strokeRect(120,100,560,300);
+  ctx.setLineDash([]);
+  // start / finish line - checkered at bottom centre
+  for (let r=0;r<2;r++) for (let c=0;c<10;c++){
+    ctx.fillStyle = (r+c)%2===0 ? '#fff' : '#000';
+    ctx.fillRect(350+c*10, 440+r*10, 10, 10);
+  }
+  ctx.fillStyle = '#ffd700'; ctx.font = 'bold 16px Arial'; ctx.fillText('FINISH', 355, 435);
+  ctx.fillStyle = '#fff'; ctx.font = '16px Arial'; ctx.fillText('KARYAWAN RACING', 20, 30);
+}
+function drawCar() {
+  ctx.save(); ctx.translate(car.x, car.y); ctx.rotate(car.angle);
+  ctx.fillStyle = '#e53935'; ctx.fillRect(-14,-8,28,16);
+  ctx.fillStyle = '#111'; ctx.fillRect(-8,-9,8,4); ctx.fillRect(-8,5,8,4); ctx.fillRect(6,-9,8,4); ctx.fillRect(6,5,8,4);
+  ctx.fillStyle = '#90caf9'; ctx.fillRect(-2,-6,8,12);
+  ctx.restore();
+}
+function resetGame(){
+  car = { x: 400, y: 440, angle: -Math.PI/2, speed: 0 };
+  lap = 1; lapStart = Date.now(); raceStart = Date.now(); finished = false; crossed = false;
+  document.getElementById('msg').textContent = 'Use Arrow Keys / WASD to drive. Cross the checkered finish line to complete a lap. Finish 3 laps!';
+}
+function loop(){
+  if (!finished) {
+    const accel = (keys['arrowup']||keys['w']) ? 0.12 : (keys['arrowdown']||keys['s']) ? -0.08 : 0;
+    car.speed += accel;
+    if (!keys['arrowup'] && !keys['w'] && !keys['arrowdown'] && !keys['s']) car.speed *= 0.98;
+    car.speed = Math.max(-2, Math.min(5, car.speed));
+    if (Math.abs(car.speed) > 0.2) {
+      if (keys['arrowleft']||keys['a']) car.angle -= 0.05 * Math.sign(car.speed);
+      if (keys['arrowright']||keys['d']) car.angle += 0.05 * Math.sign(car.speed);
+    }
+    const nx = car.x + Math.cos(car.angle)*car.speed*2;
+    const ny = car.y + Math.sin(car.angle)*car.speed*2;
+    if (onTrack(nx, ny)) { car.x = nx; car.y = ny; } else { car.speed *= 0.85; car.x += Math.cos(car.angle)*car.speed; car.y += Math.sin(car.angle)*car.speed; }
+    // finish line crossing: near y=445, x 350-450, moving up
+    if (car.y > 435 && car.y < 455 && car.x>350 && car.x<450 && Math.sin(car.angle) < -0.5 && !crossed) {
+      crossed = true;
+      const lapTime = (Date.now()-lapStart)/1000;
+      if (bestLap===null || lapTime < bestLap) bestLap = lapTime;
+      lapStart = Date.now();
+      if (lap >= 3) {
+        finished = true;
+        const total = (Date.now()-raceStart)/1000;
+        document.getElementById('msg').textContent = '🏁 FINISH! Total time: ' + total.toFixed(1) + 's — Best lap: ' + bestLap.toFixed(1) + 's';
+      } else {
+        lap++;
+        document.getElementById('msg').textContent = 'Lap ' + lap + ' — Lap time: ' + lapTime.toFixed(1) + 's';
+      }
+      setTimeout(()=>{ crossed=false; }, 2000);
+    }
+  }
+  drawTrack(); drawCar();
+  document.getElementById('lap').textContent = Math.min(lap,3) + ' / 3';
+  document.getElementById('speed').textContent = Math.round(Math.abs(car.speed)*28);
+  document.getElementById('time').textContent = ((Date.now()-raceStart)/1000).toFixed(1)+'s';
+  document.getElementById('best').textContent = bestLap ? bestLap.toFixed(1)+'s' : '-';
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
